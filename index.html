@@ -18,7 +18,7 @@
   .cover{position:relative}
   .cover img{width:100%;position:relative;z-index:1}
   .cover::before{content:"";position:absolute;left:-10%;right:-10%;top:-2%;height:34%;z-index:0;
-    background:radial-gradient(closest-side,rgba(255,200,80,.28),rgba(255,200,80,0));filter:blur(8px);animation:glow 4s ease-in-out infinite}
+    background:radial-gradient(closest-side,rgba(255,200,80,.2),rgba(255,200,80,0));filter:blur(8px);animation:glow 4s ease-in-out infinite}
   @keyframes glow{0%,100%{opacity:.55}50%{opacity:1}}
   .star{position:absolute;z-index:2;width:var(--s);height:var(--s);pointer-events:none;opacity:0;animation:tw var(--d) ease-in-out var(--dl) infinite;
     background:radial-gradient(circle,#fff 0 12%,rgba(255,236,170,.9) 24%,rgba(255,216,107,0) 62%);
@@ -264,7 +264,7 @@ $("share").onclick=async()=>{
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)return;
   // 표지 별
   const cover=document.querySelector(".cover");
-  const spots=[[10,6,26],[84,4,30],[48,9,20],[22,19,22],[90,22,26],[6,31,18],[70,33,20],[34,5,18],[58,24,18],[92,40,16],[12,46,18],[78,50,16]];
+  const spots=[[10,6,22],[84,4,24],[48,9,16],[90,22,20],[22,19,16]];
   spots.forEach(([x,y,sz],i)=>{const e=document.createElement("i");e.className="star";
     e.style.cssText=`left:${x}%;top:${y}%;--s:${sz}px;--d:${2.4+(i%5)*.5}s;--dl:${(i*.37)%3}s`;cover.appendChild(e)});
   // 떠다니는 금가루
@@ -272,8 +272,8 @@ $("share").onclick=async()=>{
   let W,H,dpr=Math.min(2,devicePixelRatio||1);
   const resize=()=>{W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr;cx.setTransform(dpr,0,0,dpr,0,0)};
   resize();addEventListener("resize",resize);
-  const N=W<500?34:60, P=[];
-  const mk=(init)=>({x:Math.random()*W,y:init?Math.random()*H:H+10,r:Math.random()*1.8+.6,vy:-(Math.random()*.35+.12),vx:(Math.random()-.5)*.25,
+  const N=W<500?14:24, P=[];
+  const mk=(init)=>({x:Math.random()*W,y:init?Math.random()*H:H+10,r:Math.random()*1.4+.5,vy:-(Math.random()*.35+.12),vx:(Math.random()-.5)*.25,
     ph:Math.random()*6.28,sp:Math.random()*.03+.012,hue:Math.random()<.25?"255,255,255":"255,214,120"});
   for(let i=0;i<N;i++)P.push(mk(true));
   (function loop(){
