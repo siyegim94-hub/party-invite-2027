@@ -112,6 +112,14 @@
         font-family:"Apple SD Gothic Neo",sans-serif}
   .hint.hide{opacity:0}
   @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+  /* BGM 버튼 */
+  .music{position:fixed;top:14px;right:14px;z-index:160;width:42px;height:42px;border-radius:50%;border:1.5px solid #ffd86b;background:rgba(10,10,12,.45);
+         -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:2px;padding:0}
+  .music i{display:block;width:3px;height:6px;border-radius:2px;background:#ffd86b}
+  .music.off i{animation:none!important;height:4px;opacity:.55}
+  .music.on i{animation:eq 1s ease-in-out infinite}
+  .music.on i:nth-child(2){animation-delay:-.3s}.music.on i:nth-child(3){animation-delay:-.6s}.music.on i:nth-child(4){animation-delay:-.15s}
+  @keyframes eq{0%,100%{height:5px}50%{height:17px}}
   /* 버튼 */
   .btn{display:block;width:100%;padding:16px 10px;margin-top:12px;border-radius:14px;border:1.5px solid var(--gold);
        background:none;color:var(--gold);font:inherit;font-size:17px;font-weight:700;text-align:center;text-decoration:none;cursor:pointer}
@@ -131,6 +139,7 @@
 </head>
 <body>
 <canvas id="bling" aria-hidden="true"></canvas>
+<button class="music off" id="music" aria-label="배경음악 켜기/끄기"><i></i><i></i><i></i><i></i></button>
 <div id="intro">
   <div class="stage" id="stage">
     <div class="env-back"></div>
@@ -139,7 +148,7 @@
     <div class="flap"><i></i></div>
     <div class="seal"><img id="sealImg" alt="꼬롱이"></div>
   </div>
-  <div class="hint" id="hint">초대장을 눌러 열어보세요 ✉️</div>
+  <div class="hint" id="hint">초대장을 눌러 열어보세요 ✉️<br><small style="opacity:.7;font-size:12px">🔊 음악이 흘러나와요</small></div>
 </div>
 <div class="wrap">
 
@@ -236,6 +245,81 @@ $("share").onclick=async()=>{
 };
 
 
+
+/*BGM-START*/
+function makeBGM(ctx){
+  const BAR=3.9;                         // 한 마디(초) — 느리고 여유로운 템포
+  const mtof=m=>440*Math.pow(2,(m-69)/12);
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-18;comp.ratio.value=3;
+  const master=ctx.createGain();master.gain.value=0;
+  const dry=ctx.createGain();dry.gain.value=.75;
+  const send=ctx.createGain();send.gain.value=.55;
+  // 홀 리버브(잔향)
+  const conv=ctx.createConvolver();
+  {const len=Math.floor(ctx.sampleRate*3.6),buf=ctx.createBuffer(2,len,ctx.sampleRate);
+   for(let c=0;c<2;c++){const d=buf.getChannelData(c);for(let i=0;i<len;i++){d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)}}
+   conv.buffer=buf;}
+  dry.connect(master);send.connect(conv);conv.connect(master);master.connect(comp);comp.connect(ctx.destination);
+  // 코드 진행: Fmaj7 → Em7 → Dm9 → Cmaj7 (우아하게 내려오는 흐름)
+  const CH=[
+    {bass:41,t:[57,60,64,67,69]},
+    {bass:40,t:[55,59,62,64,67]},
+    {bass:38,t:[53,57,60,64,65]},
+    {bass:36,t:[55,59,64,67,71]}
+  ];
+  const ARP=[0,1,2,3,2,1,3,4];
+  function pluck(t,m,v,dur){
+    const f=mtof(m),g=ctx.createGain(),lp=ctx.createBiquadFilter();
+    lp.type='lowpass';lp.frequency.setValueAtTime(3400,t);lp.frequency.exponentialRampToValueAtTime(800,t+dur);
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0006,t+dur);
+    [[f,'sine',1],[f*2,'sine',.26],[f*3.01,'triangle',.07]].forEach(([fr,ty,a])=>{
+      const o=ctx.createOscillator(),og=ctx.createGain();o.type=ty;o.frequency.value=fr;og.gain.value=a;
+      o.connect(og);og.connect(lp);o.start(t);o.stop(t+dur+.1)});
+    lp.connect(g);g.connect(dry);g.connect(send);
+  }
+  function pad(t,notes,dur){
+    const g=ctx.createGain(),lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=650;
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(.05,t+1.4);g.gain.setValueAtTime(.05,t+dur-.6);g.gain.linearRampToValueAtTime(.0001,t+dur+1.6);
+    notes.forEach(m=>[-6,6].forEach(dt=>{const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=mtof(m-12);o.detune.value=dt;
+      const og=ctx.createGain();og.gain.value=.22;o.connect(og);og.connect(lp);o.start(t);o.stop(t+dur+1.8)}));
+    lp.connect(g);g.connect(dry);g.connect(send);
+  }
+  function scheduleBar(t,bar){
+    const c=CH[bar%CH.length],e=BAR/8;
+    pluck(t,c.bass,.30,BAR+.8);pluck(t,c.bass+12,.10,BAR);
+    pad(t,c.t.slice(0,3),BAR);
+    for(let i=0;i<8;i++){
+      const m=c.t[ARP[i]]+(i%4===3?12:0);
+      pluck(t+i*e+(i%2?.012:0),m,.15+(i%4===0?.05:0),2.4);
+    }
+    // 가끔 들리는 맑은 벨 멜로디
+    if(bar%2===0){pluck(t+e*2,c.t[4]+12,.10,3.4);}
+    if(bar%4===3){pluck(t+e*5,c.t[2]+12,.09,3.4);pluck(t+e*6.5,c.t[3]+12,.08,3.6);}
+  }
+  return {ctx,master,BAR,scheduleBar};
+}
+const BGM=(function(){
+  let ctx,m,timer,nextT=0,bar=0,playing=false;
+  const btn=document.getElementById("music");
+  const ui=()=>{btn.classList.toggle("on",playing);btn.classList.toggle("off",!playing)};
+  function fade(to,sec){const g=m.master.gain,t=ctx.currentTime;g.cancelScheduledValues(t);g.setValueAtTime(g.value,t);g.linearRampToValueAtTime(to,t+sec)}
+  function pump(){while(nextT<ctx.currentTime+2){m.scheduleBar(nextT,bar);nextT+=m.BAR;bar++}}
+  function start(){
+    if(!ctx){
+      const AC=window.AudioContext||window.webkitAudioContext; if(!AC)return;
+      ctx=new AC();m=makeBGM(ctx);nextT=ctx.currentTime+.2;pump();timer=setInterval(pump,400);
+    }
+    if(ctx.state==="suspended")ctx.resume();
+    playing=true;fade(.55,3);ui();
+  }
+  function stop(){if(!ctx)return;playing=false;fade(0,.6);ui()}
+  btn.addEventListener("click",e=>{e.stopPropagation();playing?stop():start()});
+  document.addEventListener("visibilitychange",()=>{if(!ctx)return;
+    if(document.hidden)ctx.suspend();else if(playing)ctx.resume()});
+  return {start,stop};
+})();
+/*BGM-END*/
+
 /* 봉투 인트로 */
 (function(){
   const root=document.documentElement, st=$("stage"), intro=$("intro");
@@ -246,6 +330,7 @@ $("share").onclick=async()=>{
   const T=(f,t)=>setTimeout(f,t);
   function go(){
     if(started)return; started=true;
+    BGM.start();
     $("hint").classList.add("hide");
     st.classList.add("open");
     T(()=>st.classList.add("back"),380);
